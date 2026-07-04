@@ -3,15 +3,30 @@
 
 //! This file implements traits for ML-DSA-44 signatures.
 
-use crate::{ml_dsa::ML_DSA_44_SIGNATURE_LENGTH, traits::*};
+use crate::{
+    hash::CryptoHash,
+    ml_dsa::{MlDsa44PrivateKey, MlDsa44PublicKey, ML_DSA_44_SIGNATURE_LENGTH},
+    traits::*,
+};
+use anyhow::{anyhow, Result};
 use aptos_crypto_derive::{DeserializeKey, SerializeKey};
 use core::convert::TryFrom;
 use ::ml_dsa::{EncodedSignature, MlDsa44, Signature as MlDsaSignature};
+use serde::Serialize;
 use std::fmt;
 
 /// An ML-DSA-44 signature
 #[derive(DeserializeKey, Clone, SerializeKey)]
 pub struct MlDsa44Signature(pub(crate) MlDsaSignature<MlDsa44>);
+
+#[cfg(any(test, feature = "fuzzing"))]
+impl<'a> arbitrary::Arbitrary<'a> for MlDsa44Signature {
+    fn arbitrary(u: &mut arbitrary::Unstructured<'a>) -> arbitrary::Result<Self> {
+        let bytes: [u8; ML_DSA_44_SIGNATURE_LENGTH] = u.arbitrary()?;
+        MlDsa44Signature::from_bytes_unchecked(&bytes)
+            .map_err(|_| arbitrary::Error::IncorrectFormat)
+    }
+}
 
 impl MlDsa44Signature {
     /// The length of an MlDsa44Signature.
@@ -41,6 +56,45 @@ impl MlDsa44Signature {
     // This check makes the wrapper's guarantee independent of the dependency's decoder: at most one byte representation of any signature is accepted, mirroring the role of `Ed25519Signature::check_s_malleability`.
     pub fn check_canonical_encoding(bytes: &[u8]) -> std::result::Result<(), CryptoMaterialError> {
         MlDsa44Signature::try_from(bytes).map(|_| ())
+    }
+
+    /// Return a well-formed signature over an unrelated fixed message (for test only). 
+    // Unlike Ed25519, an all-zero byte string is not a decodable ML-DSA signature, so this signs with the [`Genesis`] key instead.
+    #[cfg(any(test, feature = "fuzzing"))]
+    pub fn dummy_signature() -> Self {
+        let key = MlDsa44PrivateKey::genesis();
+        SigningKey::sign_arbitrary_message(&key, b"aptos ML-DSA-44 dummy signature")
+    }
+}
+
+//////////////////////
+// Signature Traits //
+//////////////////////
+
+impl Signature for MlDsa44Signature {
+    type SigningKeyMaterial = MlDsa44PrivateKey;
+    type VerifyingKeyMaterial = MlDsa44PublicKey;
+
+    fn verify<T: CryptoHash + Serialize>(
+        &self,
+        message: &T,
+        public_key: &MlDsa44PublicKey,
+    ) -> Result<()> {
+        Self::verify_arbitrary_msg(self, &signing_message(message)?, public_key)
+    }
+
+    /// Checks that `self` is valid for an arbitrary &[u8] `message` using `public_key` (FIPS 204 `ML-DSA.Verify` with an empty context string). 
+    // No additional canonicity check is needed here: an in-memory `MlDsa44Signature` is either the output of signing or was deserialized through `TryFrom<&[u8]>`, which already rejects non-canonical encodings.
+    fn verify_arbitrary_msg(&self, message: &[u8], public_key: &MlDsa44PublicKey) -> Result<()> {
+        if public_key.0.verify_with_context(message, &[], &self.0) {
+            Ok(())
+        } else {
+            Err(anyhow!("ML-DSA-44 signature verification failed"))
+        }
+    }
+
+    fn to_bytes(&self) -> Vec<u8> {
+        self.to_bytes().to_vec()
     }
 }
 

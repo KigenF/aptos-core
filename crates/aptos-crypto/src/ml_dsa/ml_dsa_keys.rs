@@ -3,12 +3,18 @@
 
 //! This file implements traits for ML-DSA-44 private keys and public keys.
 
+#[cfg(any(test, feature = "fuzzing"))]
+use crate::test_utils::{self, KeyPair};
 use crate::{
-    ml_dsa::{ML_DSA_44_PRIVATE_KEY_LENGTH, ML_DSA_44_PUBLIC_KEY_LENGTH},
+    hash::CryptoHash,
+    ml_dsa::{MlDsa44Signature, ML_DSA_44_PRIVATE_KEY_LENGTH, ML_DSA_44_PUBLIC_KEY_LENGTH},
     traits::*,
 };
 use aptos_crypto_derive::{DeserializeKey, SerializeKey, SilentDebug, SilentDisplay};
 use core::convert::TryFrom;
+#[cfg(any(test, feature = "fuzzing"))]
+use proptest::prelude::*;
+use serde::Serialize;
 // The external `ml-dsa` crate types are aliased to avoid clashing with this crate's `SigningKey`/`VerifyingKey` traits. 
 // Note: `ml-dsa` implements the `signature 3.x` trait crate while this workspace pins `signature 2.x` elsewhere — only inherent methods of the `ml-dsa` types are used here, never its `signature` traits.
 use ::ml_dsa::{
@@ -36,6 +42,15 @@ impl Clone for MlDsa44PrivateKey {
 #[derive(DeserializeKey, Clone, SerializeKey)]
 pub struct MlDsa44PublicKey(pub(crate) MlDsaVerifyingKey<MlDsa44>);
 
+#[cfg(any(test, feature = "fuzzing"))]
+impl<'a> arbitrary::Arbitrary<'a> for MlDsa44PublicKey {
+    fn arbitrary(u: &mut arbitrary::Unstructured<'a>) -> arbitrary::Result<Self> {
+        let bytes: [u8; ML_DSA_44_PUBLIC_KEY_LENGTH] = u.arbitrary()?;
+        MlDsa44PublicKey::from_bytes_unchecked(&bytes)
+            .map_err(|_| arbitrary::Error::IncorrectFormat)
+    }
+}
+
 impl MlDsa44PrivateKey {
     /// The length of a serialized MlDsa44PrivateKey (the 32-byte seed ξ).
     pub const LENGTH: usize = ML_DSA_44_PRIVATE_KEY_LENGTH;
@@ -55,6 +70,18 @@ impl MlDsa44PrivateKey {
         let seed =
             Seed::try_from(bytes).map_err(|_| CryptoMaterialError::WrongLengthError)?;
         Ok(MlDsa44PrivateKey(MlDsaSigningKey::from_seed(&seed)))
+    }
+
+    /// Private function aimed at minimizing code duplication between sign　methods of the SigningKey implementation. This should remain private.
+    fn sign_arbitrary_message(&self, message: &[u8]) -> MlDsa44Signature {
+        // Deterministic variant with an empty context string (see module docs). 
+        // The underlying call can only fail for context strings longer than 255 bytes, so it is infallible here.
+        let sig = self
+            .0
+            .expanded_key()
+            .sign_deterministic(message, &[])
+            .expect("ML-DSA deterministic signing with an empty context cannot fail");
+        MlDsa44Signature(sig)
     }
 }
 
@@ -86,6 +113,26 @@ impl MlDsa44PublicKey {
 
 impl PrivateKey for MlDsa44PrivateKey {
     type PublicKeyMaterial = MlDsa44PublicKey;
+}
+
+impl SigningKey for MlDsa44PrivateKey {
+    type SignatureMaterial = MlDsa44Signature;
+    type VerifyingKeyMaterial = MlDsa44PublicKey;
+
+    fn sign<T: CryptoHash + Serialize>(
+        &self,
+        message: &T,
+    ) -> Result<MlDsa44Signature, CryptoMaterialError> {
+        Ok(MlDsa44PrivateKey::sign_arbitrary_message(
+            self,
+            signing_message(message)?.as_ref(),
+        ))
+    }
+
+    #[cfg(any(test, feature = "fuzzing"))]
+    fn sign_arbitrary_message(&self, message: &[u8]) -> MlDsa44Signature {
+        MlDsa44PrivateKey::sign_arbitrary_message(self, message)
+    }
 }
 
 impl Uniform for MlDsa44PrivateKey {
@@ -171,6 +218,11 @@ impl PartialEq for MlDsa44PublicKey {
 
 impl Eq for MlDsa44PublicKey {}
 
+impl VerifyingKey for MlDsa44PublicKey {
+    type SignatureMaterial = MlDsa44Signature;
+    type SigningKeyMaterial = MlDsa44PrivateKey;
+}
+
 impl fmt::Display for MlDsa44PublicKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}", hex::encode(self.to_bytes()))
@@ -203,5 +255,28 @@ impl ValidCryptoMaterial for MlDsa44PublicKey {
 
     fn to_bytes(&self) -> Vec<u8> {
         self.to_bytes().to_vec()
+    }
+}
+
+/////////////
+// Fuzzing //
+/////////////
+
+/// Produces a uniformly random ML-DSA-44 keypair from a seed
+#[cfg(any(test, feature = "fuzzing"))]
+pub fn keypair_strategy() -> impl Strategy<Value = KeyPair<MlDsa44PrivateKey, MlDsa44PublicKey>> {
+    test_utils::uniform_keypair_strategy::<MlDsa44PrivateKey, MlDsa44PublicKey>()
+}
+
+/// Produces a uniformly random ML-DSA-44 public key
+#[cfg(any(test, feature = "fuzzing"))]
+impl proptest::arbitrary::Arbitrary for MlDsa44PublicKey {
+    type Parameters = ();
+    type Strategy = BoxedStrategy<Self>;
+
+    fn arbitrary_with(_args: Self::Parameters) -> Self::Strategy {
+        crate::test_utils::uniform_keypair_strategy::<MlDsa44PrivateKey, MlDsa44PublicKey>()
+            .prop_map(|v| v.public_key)
+            .boxed()
     }
 }
