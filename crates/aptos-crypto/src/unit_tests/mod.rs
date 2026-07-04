@@ -10,6 +10,7 @@ mod cryptohasher;
 mod ed25519_test;
 mod hash_test;
 mod hkdf_test;
+mod ml_dsa_kat_test;
 mod ml_dsa_test;
 mod multi_ed25519_test;
 mod noise_test;
