@@ -114,6 +114,10 @@ name = "hash"
 harness = false
 
 [[bench]]
+name = "ml_dsa"
+harness = false
+
+[[bench]]
 name = "noise"
 harness = false
 
