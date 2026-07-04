@@ -16,6 +16,7 @@ pub mod encoding_type;
 pub mod error;
 pub mod hash;
 pub mod hkdf;
+pub mod ml_dsa;
 pub mod multi_ed25519;
 pub mod noise;
 pub mod secp256k1_ecdsa;

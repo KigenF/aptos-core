@@ -651,6 +651,10 @@ memory-stats = "1.0.0"
 mime = "0.3.16"
 mini-moka = { version = "0.10.3", features = ["sync"] }
 mirai-annotations = "1.12.0"
+# default-features = false drops ml-dsa's `pkcs8` feature: its transitive `der` crate adds a
+# global `TryFrom<&OctetStringRef> for [u8; N]` impl that breaks type inference in unrelated
+# modules (e.g. bls12381_validatable.rs). `getrandom` is unused (keys are built from seeds).
+ml-dsa = { version = "0.1.1", default-features = false, features = ["alloc", "zeroize"] }
 mockall = "0.11.4"
 more-asserts = "0.3.0"
 named-lock = "0.2.0"

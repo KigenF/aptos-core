@@ -327,6 +327,10 @@ pub(crate) mod private {
     impl Sealed for crate::ed25519::Ed25519PublicKey {}
     impl Sealed for crate::ed25519::Ed25519Signature {}
 
+    impl Sealed for crate::ml_dsa::MlDsa44PrivateKey {}
+    impl Sealed for crate::ml_dsa::MlDsa44PublicKey {}
+    impl Sealed for crate::ml_dsa::MlDsa44Signature {}
+
     impl Sealed for crate::multi_ed25519::MultiEd25519PrivateKey {}
     impl Sealed for crate::multi_ed25519::MultiEd25519PublicKey {}
     impl Sealed for crate::multi_ed25519::MultiEd25519Signature {}
