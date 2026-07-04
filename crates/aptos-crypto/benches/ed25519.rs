@@ -32,6 +32,8 @@ fn benchmark_groups(c: &mut Criterion) {
 
     group.sample_size(1000);
 
+    keygen(&mut group);
+    sign_struct(&mut group);
     sig_verify_struct(&mut group);
     sig_verify_zero_bytes(&mut group);
     pk_deserialize(&mut group);
@@ -39,6 +41,31 @@ fn benchmark_groups(c: &mut Criterion) {
     small_subgroup_check(&mut group);
 
     group.finish();
+}
+
+/// Benchmarks Ed25519 key generation, for like-for-like comparison with the ML-DSA benches.
+fn keygen<M: Measurement>(g: &mut BenchmarkGroup<M>) {
+    let mut csprng: ThreadRng = thread_rng();
+
+    g.throughput(Throughput::Elements(1));
+    g.bench_function("keygen", move |b| {
+        b.iter(|| Ed25519PrivateKey::generate(&mut csprng))
+    });
+}
+
+/// Benchmarks Ed25519 signing over a serializable struct for comparison with the ML-DSA benches.
+fn sign_struct<M: Measurement>(g: &mut BenchmarkGroup<M>) {
+    let mut csprng: ThreadRng = thread_rng();
+
+    let priv_key = Ed25519PrivateKey::generate(&mut csprng);
+
+    g.throughput(Throughput::Elements(1));
+    g.bench_function("sign_struct", move |b| {
+        b.iter_with_setup(
+            || random_message(&mut csprng),
+            |msg| priv_key.sign(&msg).unwrap(),
+        )
+    });
 }
 
 fn sig_verify_struct<M: Measurement>(g: &mut BenchmarkGroup<M>) {

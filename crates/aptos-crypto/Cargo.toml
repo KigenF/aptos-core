@@ -36,6 +36,7 @@ hex = { workspace = true }
 hkdf = { workspace = true }
 libsecp256k1 = { workspace = true }
 merlin = { workspace = true }
+ml-dsa = { workspace = true }
 more-asserts = { workspace = true }
 neptune = { workspace = true }
 num-bigint = { workspace = true }
@@ -110,6 +111,10 @@ harness = false
 
 [[bench]]
 name = "hash"
+harness = false
+
+[[bench]]
+name = "ml_dsa"
 harness = false
 
 [[bench]]
